@@ -1,0 +1,1754 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>鼠笼式异步电机核心电磁物理原理 3D 仿真 (科技浅色版)</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+        body {
+            background-color: #f8fafc;
+            color: #1e293b;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        /* 顶部标题栏 */
+        header {
+            position: absolute;
+            top: 24px;
+            left: 28px;
+            z-index: 10;
+            pointer-events: none;
+        }
+        h1 {
+            font-size: 20px;
+            font-weight: 700;
+            color: #0f172a;
+            letter-spacing: -0.3px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
+        }
+        h1 .icon-badge {
+            color: #2563eb;
+            display: inline-flex;
+        }
+        .subtitle {
+            font-size: 13px;
+            color: #64748b;
+            margin-top: 6px;
+            letter-spacing: 0.2px;
+            font-weight: 400;
+        }
+
+        /* 实时状态仪表盘 (HUD) - 现代浅色毛玻璃风格 */
+        #hud-panel {
+            position: absolute;
+            top: 88px;
+            left: 28px;
+            z-index: 10;
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(226, 232, 240, 0.95);
+            border-radius: 14px;
+            padding: 16px 20px;
+            width: 350px;
+            max-height: calc(100vh - 220px);
+            overflow-y: auto;
+            box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.08), 0 4px 6px -2px rgba(15, 23, 42, 0.03);
+            pointer-events: auto;
+        }
+        #hud-panel::-webkit-scrollbar {
+            width: 4px;
+        }
+        #hud-panel::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .hud-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            font-size: 13px;
+            gap: 12px;
+        }
+        .hud-label {
+            color: #64748b;
+            display: flex;
+            align-items: center;
+            font-weight: 500;
+            min-width: 0;
+            flex-shrink: 1;
+        }
+        .sub-sym {
+            font-size: 11px;
+            color: #94a3b8;
+            margin-left: 3px;
+        }
+        .hud-value {
+            font-weight: 700;
+            font-family: "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 13.5px;
+            white-space: nowrap;
+            flex-shrink: 0;
+            text-align: right;
+            min-width: 75px;
+        }
+        .val-sync { color: #e11d48; }
+        .val-rotor { color: #d97706; }
+        .val-slip { color: #db2777; font-size: 14.5px; font-weight: 700; }
+        .val-current { color: #ea580c; }
+        .val-torque { color: #059669; }
+
+        /* 转差率指示条 */
+        .slip-bar-container {
+            width: 100%;
+            height: 6px;
+            background: #e2e8f0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 4px 0 12px 0;
+            border: 1px solid #cbd5e1;
+        }
+        .slip-bar-fill {
+            height: 100%;
+            width: 3.3%;
+            background: linear-gradient(90deg, #2563eb, #db2777, #e11d48);
+            transition: width 0.15s ease, background 0.2s ease;
+        }
+
+        /* 物理现象即时解说卡 */
+        #status-explanation {
+            background: rgba(248, 250, 252, 0.95);
+            border-left: 4px solid #d97706;
+            border: 1px solid #e2e8f0;
+            border-left-width: 4px;
+            border-left-color: #d97706;
+            padding: 10px 12px;
+            border-radius: 6px;
+            font-size: 11.5px;
+            line-height: 1.55;
+            color: #334155;
+            min-height: 78px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        /* 变频调速控制组件 (VFD 磁场调速) */
+        .vfd-card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 12px;
+        }
+        .vfd-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .vfd-title {
+            font-size: 11.5px;
+            font-weight: 700;
+            color: #1e293b;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .vfd-badge {
+            font-size: 11.5px;
+            font-family: "SF Mono", Consolas, monospace;
+            font-weight: 700;
+            background: #0284c7;
+            color: #ffffff;
+            padding: 2px 7px;
+            border-radius: 6px;
+        }
+        .vfd-slider {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            outline: none;
+            background: #cbd5e1;
+            accent-color: #0284c7;
+            cursor: pointer;
+            margin-bottom: 8px;
+            display: block;
+        }
+        .vfd-presets {
+            display: flex;
+            gap: 4px;
+        }
+        .vfd-pill {
+            flex: 1;
+            font-size: 10.5px;
+            padding: 3px 0;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 5px;
+            cursor: pointer;
+            color: #475569;
+            font-weight: 600;
+            text-align: center;
+            transition: all 0.15s ease;
+        }
+        .vfd-pill:hover {
+            background: #e0f2fe;
+            border-color: #38bdf8;
+            color: #0369a1;
+        }
+        .vfd-pill.active {
+            background: #0284c7;
+            border-color: #0284c7;
+            color: #ffffff;
+        }
+        .vfd-action-row {
+            display: flex;
+            gap: 6px;
+            margin-top: 8px;
+        }
+        .vfd-action-btn {
+            flex: 1;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 5px 0;
+            border-radius: 6px;
+            cursor: pointer;
+            border: none;
+            transition: all 0.15s ease;
+            text-align: center;
+        }
+        .vfd-action-btn.start {
+            background: #059669;
+            color: #ffffff;
+        }
+        .vfd-action-btn.start:hover {
+            background: #047857;
+        }
+        .vfd-action-btn.stop {
+            background: #dc2626;
+            color: #ffffff;
+        }
+        .vfd-action-btn.stop:hover {
+            background: #b91c1c;
+        }
+        .vfd-load-pill {
+            flex: 1;
+            font-size: 10px;
+            padding: 3px 0;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 5px;
+            cursor: pointer;
+            color: #475569;
+            font-weight: 600;
+            text-align: center;
+            transition: all 0.15s ease;
+        }
+        .vfd-load-pill:hover {
+            background: #fef3c7;
+            border-color: #f59e0b;
+            color: #b45309;
+        }
+        .vfd-load-pill.active {
+            background: #d97706;
+            border-color: #d97706;
+            color: #ffffff;
+        }
+        .vfd-comp-pill {
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 5px;
+            border: 1px solid #cbd5e1;
+            background: #f1f5f9;
+            color: #64748b;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .vfd-comp-pill.active {
+            background: #7c3aed;
+            border-color: #6d28d9;
+            color: #ffffff;
+            box-shadow: 0 1px 4px rgba(124, 58, 237, 0.3);
+        }
+
+        /* 3D 零件点击检视卡片 (借鉴 human-atlas Inspector) */
+        .inspector-card {
+            position: absolute;
+            bottom: 90px;
+            left: 28px;
+            width: 290px;
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(226, 232, 240, 0.95);
+            border-radius: 12px;
+            padding: 12px 14px;
+            box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
+            z-index: 15;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+            pointer-events: auto;
+        }
+        .inspector-card.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(10px);
+        }
+        .inspector-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+        .inspector-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .inspector-close {
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            font-size: 16px;
+            color: #94a3b8;
+            padding: 0 4px;
+            line-height: 1;
+        }
+        .inspector-close:hover {
+            color: #0f172a;
+        }
+        .inspector-desc {
+            font-size: 11.5px;
+            color: #475569;
+            line-height: 1.55;
+            margin-bottom: 6px;
+        }
+        .inspector-role {
+            font-size: 11px;
+            color: #0369a1;
+            background: #e0f2fe;
+            padding: 3px 7px;
+            border-radius: 4px;
+            font-weight: 600;
+            display: inline-block;
+        }
+
+        /* 底部单一核心控制按钮：慢动作切换 */
+        #bottom-bar {
+            position: absolute;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .ctrl-btn {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid #3b82f6;
+            color: #2563eb;
+            padding: 11px 22px;
+            border-radius: 30px;
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(37, 99, 235, 0.12), 0 2px 6px rgba(15, 23, 42, 0.04);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+        }
+        .ctrl-btn:hover {
+            background: #2563eb;
+            color: #ffffff;
+            box-shadow: 0 8px 24px rgba(37, 99, 235, 0.25);
+            transform: translateY(-2px);
+        }
+        .ctrl-btn.active {
+            background: #059669;
+            border-color: #059669;
+            color: #ffffff;
+            box-shadow: 0 8px 24px rgba(5, 150, 105, 0.25);
+        }
+        .ctrl-btn.secondary {
+            border-color: #64748b;
+            color: #475569;
+            box-shadow: 0 6px 20px rgba(100, 116, 139, 0.12), 0 2px 6px rgba(15, 23, 42, 0.04);
+        }
+        .ctrl-btn.secondary:hover {
+            background: #475569;
+            color: #ffffff;
+            box-shadow: 0 8px 24px rgba(71, 85, 105, 0.25);
+        }
+        .ctrl-btn.secondary.active {
+            background: #64748b;
+            border-color: #475569;
+            color: #ffffff;
+        }
+
+        /* 底部左侧图例 */
+        #legend {
+            position: absolute;
+            bottom: 28px;
+            left: 28px;
+            z-index: 10;
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(226, 232, 240, 0.95);
+            border-radius: 12px;
+            padding: 14px 18px;
+            font-size: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.06);
+            color: #334155;
+        }
+        /* 顶部右侧：零部件装配与教学预设控制面板 */
+        #assembly-panel {
+            position: absolute;
+            top: 88px;
+            right: 28px;
+            z-index: 10;
+            background: rgba(255, 255, 255, 0.84);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(226, 232, 240, 0.95);
+            border-radius: 14px;
+            padding: 16px 18px;
+            width: 320px;
+            box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.08), 0 4px 6px -2px rgba(15, 23, 42, 0.03);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            pointer-events: auto;
+        }
+        #assembly-panel.collapsed #panel-body {
+            display: none;
+        }
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+        }
+        .panel-title {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #1e293b;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .mini-btn {
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 11px;
+            padding: 2px 7px;
+            cursor: pointer;
+            color: #64748b;
+            transition: all 0.2s ease;
+        }
+        .mini-btn:hover {
+            background: #e2e8f0;
+            color: #0f172a;
+        }
+        .section-label {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            color: #94a3b8;
+            margin: 12px 0 8px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .preset-badge {
+            font-size: 10px;
+            background: #e0f2fe;
+            color: #0369a1;
+            padding: 1px 6px;
+            border-radius: 10px;
+            font-weight: 600;
+        }
+        .preset-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 6px;
+        }
+        .preset-btn {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 7px 8px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #475569;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            transition: all 0.2s ease;
+        }
+        .preset-btn:hover {
+            border-color: #3b82f6;
+            color: #2563eb;
+            background: #eff6ff;
+        }
+        .preset-btn.active {
+            background: #2563eb;
+            border-color: #2563eb;
+            color: #ffffff;
+            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.2);
+        }
+        .parts-list {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            max-height: 290px;
+            overflow-y: auto;
+            padding-right: 2px;
+        }
+        .parts-list::-webkit-scrollbar {
+            width: 4px;
+        }
+        .parts-list::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .part-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f8fafc;
+            border: 1px solid #f1f5f9;
+            border-radius: 8px;
+            padding: 6px 9px;
+            font-size: 12px;
+            color: #334155;
+            transition: background 0.15s ease;
+        }
+        .part-item:hover {
+            background: #f1f5f9;
+        }
+        .part-info {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-weight: 500;
+        }
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 32px;
+            height: 18px;
+            flex-shrink: 0;
+        }
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #cbd5e1;
+            transition: .2s;
+            border-radius: 18px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 14px;
+            width: 14px;
+            left: 2px;
+            bottom: 2px;
+            background-color: white;
+            transition: .2s;
+            border-radius: 50%;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+        }
+        input:checked + .slider {
+            background-color: #059669;
+        }
+        input:checked + .slider:before {
+            transform: translateX(14px);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .legend-color {
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+            flex-shrink: 0;
+        }
+
+        /* 实时机电物理示波器面板 */
+        #oscilloscope-panel {
+            position: absolute;
+            bottom: 86px;
+            right: 28px;
+            z-index: 10;
+            background: rgba(255, 255, 255, 0.90);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(226, 232, 240, 0.95);
+            border-radius: 14px;
+            padding: 12px 14px;
+            width: 340px;
+            box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.08), 0 4px 6px -2px rgba(15, 23, 42, 0.03);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            pointer-events: auto;
+        }
+        #oscilloscope-panel.collapsed #scope-body {
+            display: none;
+        }
+        .scope-mode-tabs {
+            display: flex;
+            gap: 4px;
+            margin: 7px 0 6px 0;
+            background: #f1f5f9;
+            padding: 2px;
+            border-radius: 6px;
+            border: 1px solid #e2e8f0;
+        }
+        .scope-tab {
+            flex: 1;
+            font-size: 10px;
+            font-weight: 600;
+            padding: 3px 0;
+            text-align: center;
+            border: none;
+            background: transparent;
+            color: #64748b;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .scope-tab:hover {
+            color: #0f172a;
+        }
+        .scope-tab.active {
+            background: #ffffff;
+            color: #2563eb;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+            font-weight: 700;
+        }
+        .scope-channels {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 6px;
+            flex-wrap: wrap;
+        }
+        .scope-badge {
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            color: #334155;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .scope-badge.disabled {
+            opacity: 0.35;
+            text-decoration: line-through;
+        }
+        .scope-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .scope-canvas-wrap {
+            width: 100%;
+            background: #090d16;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid #1e293b;
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.4);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #scope-canvas {
+            display: block;
+            width: 312px;
+            height: 168px;
+        }
+        .scope-footer {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: #94a3b8;
+            margin-top: 6px;
+            font-family: "SF Mono", Consolas, monospace;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+
+    <header>
+        <h1><span class="icon-badge">⚡</span> 鼠笼式异步电机 (Induction Motor) 核心物理原理</h1>
+        <div class="subtitle">定子绕组通电产生旋转磁场 · 磁力线切割鼠笼感应电流 · 安培力驱动转子旋转</div>
+    </header>
+
+    <!-- 实时 HUD 仪表盘 -->
+    <div id="hud-panel">
+        <!-- 变频调速控制区域 (VFD 磁场调速与零频软起) -->
+        <div class="vfd-card">
+            <div class="vfd-header">
+                <span class="vfd-title"><span>⚡</span> 变频驱动输出 (调磁场转速)</span>
+                <span class="vfd-badge" id="vfd-freq-display">50.0 Hz</span>
+            </div>
+            <input type="range" id="vfd-freq-slider" min="0" max="75" step="1" value="50" class="vfd-slider" title="滑动调节定子电网频率，控制旋转磁场速度 (支持 0~75Hz)">
+            <div class="vfd-presets">
+                <button class="vfd-pill" data-freq="15">15Hz 慢速</button>
+                <button class="vfd-pill" data-freq="25">25Hz 半速</button>
+                <button class="vfd-pill active" data-freq="50">50Hz 额定</button>
+                <button class="vfd-pill" data-freq="60">60Hz 高速</button>
+            </div>
+            <div class="vfd-action-row">
+                <button id="btn-vfd-soft-start" class="vfd-action-btn start" title="从 0Hz 启航，带 22V 低频转矩提升平滑起步至 50Hz">⚡ 0Hz 平滑软启</button>
+                <button id="btn-vfd-soft-stop" class="vfd-action-btn stop" title="受控减速斜坡平滑停机，避免反向过压冲击">🛑 受控平滑停机</button>
+            </div>
+        </div>
+
+        <!-- 机械负载阻力矩与转差补偿控制区域 -->
+        <div class="vfd-card" style="margin-top: -4px;">
+            <div class="vfd-header">
+                <span class="vfd-title"><span>⚙️</span> 机械负载阻力矩 (TL)</span>
+                <span class="vfd-badge" id="vfd-load-display" style="background:#d97706;">18.0 N·m</span>
+            </div>
+            <input type="range" id="vfd-load-slider" min="0" max="75" step="1" value="18" class="vfd-slider" style="accent-color:#d97706;" title="调节转子承受的机械阻力矩 (0~75 N·m)">
+            <div class="vfd-presets">
+                <button class="vfd-load-pill" data-torque="0">空载 0N·m</button>
+                <button class="vfd-load-pill active" data-torque="18">额定 18N·m</button>
+                <button class="vfd-load-pill" data-torque="26">重载 26N·m</button>
+                <button class="vfd-load-pill" data-torque="68" style="border-color: rgba(239, 68, 68, 0.4); color: #dc2626;" title="超过极限颠覆转矩 Tmax(62.5N·m)，越过临界转差率 sk(0.27) 触发堵转失步与极度过热">💥 颠覆 68N·m</button>
+            </div>
+            <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 11px; font-weight: 600; color: #334155;">🔄 转差频率自动补偿:</span>
+                <button id="btn-toggle-slip-comp" class="vfd-comp-pill" title="重载下自动前馈提升输出频率以抵消转速跌落">未开启 (转速易跌落)</button>
+            </div>
+        </div>
+
+        <div class="hud-row">
+            <span class="hud-label">定子旋转磁场速度 <span class="sub-sym">(n<sub>s</sub>)</span></span>
+            <span class="hud-value val-sync" id="hud-sync-speed">1500 RPM</span>
+        </div>
+        <div class="hud-row">
+            <span class="hud-label">鼠笼转子机械速度 <span class="sub-sym">(n)</span></span>
+            <span class="hud-value val-rotor" id="hud-rotor-speed">1450 RPM</span>
+        </div>
+        <div class="hud-row">
+            <span class="hud-label">转差率 <span class="sub-sym">s = (n<sub>s</sub> - n)/n<sub>s</sub></span></span>
+            <span class="hud-value val-slip" id="hud-slip">3.3 %</span>
+        </div>
+        <div class="slip-bar-container">
+            <div class="slip-bar-fill" id="hud-slip-bar"></div>
+        </div>
+
+        <div class="hud-row">
+            <span class="hud-label">导条感应电流 <span class="sub-sym">(I<sub>r</sub> ∝ s)</span></span>
+            <span class="hud-value val-current" id="hud-current">2.4 A</span>
+        </div>
+        <div class="hud-row">
+            <span class="hud-label">输出电磁转矩 <span class="sub-sym">(T<sub>e</sub>)</span></span>
+            <span class="hud-value val-torque" id="hud-torque">18.5 N·m</span>
+        </div>
+        <div class="hud-row">
+            <span class="hud-label">转子铜损发热 <span class="sub-sym">(P<sub>cu2</sub> = s·P<sub>em</sub>)</span></span>
+            <span class="hud-value" id="hud-heat" style="color: #16a34a; font-weight: 700;">96 W (3.3%)</span>
+        </div>
+
+        <div id="status-explanation">
+            <b>正常异步旋转中：</b><br>
+            🔴 磁场以 1500 RPM 略微超前。<br>
+            🟡 鼠笼以 1450 RPM 稍慢跟随。<br>
+            👉 正因存在速度差，导条持续切出电流与推力。
+        </div>
+    </div>
+
+    <!-- 顶部右侧：零部件装配与教学预设控制面板 -->
+    <div id="assembly-panel">
+        <div class="panel-header" id="panel-header-toggle">
+            <div class="panel-title"><span class="icon-badge" style="font-size:14px;padding:3px 6px;">🧩</span> 部件装配与教学组合</div>
+            <button id="btn-toggle-panel" title="折叠/展开面板" class="mini-btn">折叠 ▲</button>
+        </div>
+        
+        <div id="panel-body">
+            <div class="section-label">
+                <span>教学场景预设</span>
+                <span class="preset-badge" id="current-preset-badge">全景总成</span>
+            </div>
+            <div class="preset-grid">
+                <button class="preset-btn active" data-preset="full">
+                    <span>🏆 全景总成</span>
+                </button>
+                <button class="preset-btn" data-preset="pure_physics">
+                    <span>⚡ 电磁感应</span>
+                </button>
+                <button class="preset-btn" data-preset="bare_rotor">
+                    <span>🔩 裸转子结构</span>
+                </button>
+                <button class="preset-btn" data-preset="slip_study">
+                    <span>🧭 转差测速</span>
+                </button>
+            </div>
+
+            <div class="section-label">
+                <span>独立零部件自由开关</span>
+                <span style="font-size:10px;color:#94a3b8;">(实时独立显隐)</span>
+            </div>
+            <div class="parts-list" id="parts-list-container">
+                <!-- 动态由 assemblyManager 渲染 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 底部控制按钮组 -->
+    <div id="bottom-bar">
+        <button class="ctrl-btn" id="btn-pause-toggle">
+            <span>⏸️ 暂停动画 (定格观察瞬时物理矢量)</span>
+        </button>
+        <button class="ctrl-btn" id="btn-speed-toggle">
+            <span>⏱️ 切换 0.2x 慢放观察 (细看磁力线切割)</span>
+        </button>
+        <button class="ctrl-btn" id="btn-explode-toggle">
+            <span>💥 爆炸分解视图 (展开内部)</span>
+        </button>
+        <button class="ctrl-btn secondary" id="btn-assembly-toggle">
+            <span>🧩 装配面板 (显/隐)</span>
+        </button>
+        <button class="ctrl-btn secondary" id="btn-oscilloscope-toggle">
+            <span>📈 示波器 (显/隐)</span>
+        </button>
+    </div>
+
+    <!-- 底部右侧：实时机电波形示波器 -->
+    <div id="oscilloscope-panel">
+        <div class="panel-header" id="scope-header-toggle">
+            <div class="panel-title"><span class="icon-badge" style="font-size:13px;padding:2px 5px;">📈</span> 实时物理示波器</div>
+            <button id="btn-toggle-scope" title="折叠/展开示波器" class="mini-btn">折叠 ▲</button>
+        </div>
+        <div id="scope-body">
+            <div class="scope-mode-tabs">
+                <button class="scope-tab active" data-mode="split" title="上下双轨：转速在上，转矩/转差在下，杜绝穿插混淆">📊 分轨并列</button>
+                <button class="scope-tab" data-mode="speed" title="全幅独占查看同步磁场与转子机械转速">⚡ 转速轨</button>
+                <button class="scope-tab" data-mode="torque" title="全幅独占查看输出电磁转矩">⚙️ 转矩轨</button>
+                <button class="scope-tab" data-mode="slip" title="全幅独占查看转差率动态响应">🧭 转差轨</button>
+                <button class="scope-tab" data-mode="kloss" title="Kloss 理论机械特性曲线与当前实时工作点轨迹">📐 机械特性</button>
+            </div>
+            <div class="scope-channels">
+                <span class="scope-badge" data-ch="syncRpm" title="点击显隐磁场同步转速"><span class="scope-dot" style="background:#ef4444;"></span>n<sub>s</sub> 磁场</span>
+                <span class="scope-badge" data-ch="rotorRpm" title="点击显隐转子机械转速"><span class="scope-dot" style="background:#eab308;"></span>n 转子</span>
+                <span class="scope-badge" data-ch="torque" title="点击显隐输出电磁转矩"><span class="scope-dot" style="background:#10b981;"></span>T<sub>e</sub> 转矩</span>
+                <span class="scope-badge" data-ch="slip" title="点击显隐转差率"><span class="scope-dot" style="background:#a855f7;"></span>s 转差</span>
+            </div>
+            <div class="scope-canvas-wrap">
+                <canvas id="scope-canvas" width="312" height="168"></canvas>
+            </div>
+            <div class="scope-footer">
+                <span id="scope-footer-info">上下分轨隔离 · 0位基准参考</span>
+                <span id="scope-footer-time">~8秒时间窗</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3D 零件点击检视气泡 (借鉴 human-atlas Inspector) -->
+    <div id="inspector-card" class="inspector-card hidden">
+        <div class="inspector-header">
+            <span id="inspector-title" class="inspector-title">零件检视</span>
+            <button id="inspector-close" class="inspector-close" title="关闭">&times;</button>
+        </div>
+        <div id="inspector-desc" class="inspector-desc"></div>
+        <div id="inspector-role" class="inspector-role"></div>
+    </div>
+
+    <!-- 图例 -->
+    <div id="legend">
+        <div class="legend-item">
+            <div class="legend-color" style="background: #e11d48;"></div>
+            <span>顶部红针 / 蔚蓝磁束：旋转磁场 (1500 RPM)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #d97706;"></div>
+            <span>顶部黄针 / 银白导条：鼠笼转子 (1450 RPM)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #00f5ff; box-shadow: 0 0 8px rgba(0, 245, 255, 0.7);"></div>
+            <span>导条内高亮青蓝微粒：感应电流 (相对切割产生，N/S极反向对流)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #00d020; box-shadow: 0 0 8px rgba(0, 208, 32, 0.6);"></div>
+            <span>鲜艳翠绿切向矢量：安培力 (F = I × B 仅切割区导条受力)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #64748b;"></div>
+            <span>静止定子：精密硅钢开槽铁芯与紫铜绕组</span>
+        </div>
+    </div>
+
+    <!-- 引入 Three.js 与 OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="./physics.js"></script>
+    <script src="./vfd_controller.js"></script>
+    <script src="./oscilloscope.js"></script>
+    <script src="./assembly_manager.js"></script>
+    <script src="./motor_parts.js"></script>
+
+    <script>
+        // --- 1. 场景与摄像机基础设置 (现代浅色科技影棚) ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xf8fafc);
+        scene.fog = new THREE.FogExp2(0xf8fafc, 0.024);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 8.5, 12);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxDistance = 25;
+        controls.minDistance = 4;
+        controls.target.set(0, 0, 0);
+
+        // --- 2. 浅色影棚专业照明系统 ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+        scene.add(ambientLight);
+
+        // 主光 (提供清晰轮廓与微弱柔影)
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+        dirLight.position.set(12, 20, 10);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.bias = -0.0005;
+        scene.add(dirLight);
+
+        // 柔和天光补光 (消除死黑)
+        const fillLight = new THREE.DirectionalLight(0xe2e8f0, 0.7);
+        fillLight.position.set(-10, -8, -10);
+        scene.add(fillLight);
+
+        // 地面精细参考网格 (增加空间立体悬浮感)
+        const groundGrid = new THREE.GridHelper(22, 22, 0xcbd5e1, 0xe2e8f0);
+        groundGrid.position.y = -3.8;
+        scene.add(groundGrid);
+
+        // --- 3. 物理仿真参数与真实电磁动力学解算 ---
+        const motorState = MotorPhysics.calculateMotorOperatingState({
+            frequency: 50.0,
+            polePairs: 2,
+            rotorRpm: 1450
+        });
+
+        // 实例化独立变频驱动控制器 (VFD Controller)
+        const vfd = new VFDController({
+            initialFreq: 50.0,
+            accRate: 12.0,
+            decRate: 10.0,
+            ratedVoltage: 220.0,
+            vBoost: 22.0,
+            slipCompEnabled: false
+        });
+        window.vfdController = vfd;
+
+        // 实例化实时机电示波器 (Real-time Oscilloscope)
+        const oscilloscope = new MotorOscilloscope('scope-canvas', {
+            sampleCapacity: 240,
+            gridLinesX: 6,
+            gridLinesY: 4
+        });
+        window.motorOscilloscope = oscilloscope;
+
+        const physics = {
+            specs: MotorPhysics.MOTOR_SPECS,
+            state: motorState,
+            vfd: vfd,
+            currentFrequency: 50.0,
+            activeFrequency: 50.0,
+            deltaFreq: 0.0,
+            loadTorque: 18.0,
+            targetFrequency: 50.0,
+            syncRpm: motorState.syncRpm,
+            rotorRpm: motorState.rotorRpm,
+            slip: motorState.slip,
+            inducedCurrent: motorState.current,
+            torque: motorState.torque,
+            baseOmegaS: 1.6,       // 磁场基准渲染速度 (防频闪教学缩放)
+            timeScale: 1.0,        // 时间流速比例 (1.0 正常, 0.2 慢动作)
+            isPaused: false        // 动画暂停标记
+        };
+        window.physics = physics;
+
+        // 动态数据驱动刷新 HUD 面板
+        function updatePhysicsHUD(st) {
+            const elSync = document.getElementById('hud-sync-speed');
+            const elRotor = document.getElementById('hud-rotor-speed');
+            const elSlip = document.getElementById('hud-slip');
+            const elSlipBar = document.getElementById('hud-slip-bar');
+            const elCurrent = document.getElementById('hud-current');
+            const elTorque = document.getElementById('hud-torque');
+            const elHeat = document.getElementById('hud-heat');
+
+            if (elSync) elSync.innerText = `${st.syncRpm} RPM`;
+            if (elRotor) elRotor.innerText = `${Math.round(st.rotorRpm)} RPM`;
+            if (elSlip) elSlip.innerText = st.slipPercent;
+            if (elSlipBar) {
+                const fillPct = Math.min(100, Math.max(0, Math.abs(st.slip) * 100 * 3));
+                elSlipBar.style.width = `${fillPct}%`;
+                if (st.slip > 0.16) {
+                    elSlipBar.style.background = 'linear-gradient(90deg, #dc2626, #7f1d1d)';
+                } else if (st.slip < -0.001) {
+                    elSlipBar.style.background = 'linear-gradient(90deg, #0284c7, #38bdf8)';
+                } else {
+                    elSlipBar.style.background = 'linear-gradient(90deg, #2563eb, #db2777, #e11d48)';
+                }
+            }
+            if (elCurrent) elCurrent.innerText = `${st.current} A`;
+            if (elTorque) elTorque.innerText = `${st.torque} N·m`;
+
+            if (elHeat && typeof MotorPhysics !== 'undefined' && typeof MotorPhysics.calculateRotorThermalLosses === 'function') {
+                const thermal = MotorPhysics.calculateRotorThermalLosses({
+                    slip: st.slip,
+                    torque: st.torque,
+                    syncRpm: st.syncRpm
+                });
+                const pctStr = (thermal.copperLossFraction * 100).toFixed(1);
+                if (thermal.isSevereOverheating) {
+                    elHeat.style.color = '#dc2626';
+                    elHeat.innerText = `🔥 ${Math.round(thermal.copperLossW)} W (${pctStr}% 烧毁危险!)`;
+                } else if (thermal.copperLossFraction > 0.08) {
+                    elHeat.style.color = '#d97706';
+                    elHeat.innerText = `⚠️ ${Math.round(thermal.copperLossW)} W (${pctStr}%)`;
+                } else {
+                    elHeat.style.color = '#16a34a';
+                    elHeat.innerText = `${Math.round(thermal.copperLossW)} W (${pctStr}%)`;
+                }
+            }
+        }
+        updatePhysicsHUD(motorState);
+
+        // --- 4. 模块化零部件装配与调度中心 ---
+        const assemblyManager = new MotorAssemblyManager();
+        window.assemblyManager = assemblyManager;
+
+        // 1. 定子静态总成
+        const statorGroup = MotorParts.createStator();
+        scene.add(statorGroup);
+        assemblyManager.registerPart('stator', '定子机座与绕组', statorGroup, true);
+
+        // 2. 气隙旋转磁场总成
+        const { fieldGroup, northMarker, southMarker, fluxArrows } = MotorParts.createMagneticField();
+        scene.add(fieldGroup);
+        assemblyManager.registerPart('magneticField', '气隙旋转磁场', fieldGroup, true);
+
+        // 3. 鼠笼转子总成 (旋转母组)
+        const rotorGroup = new THREE.Group();
+        scene.add(rotorGroup);
+
+        // 3.1 转子铁芯与中心轴
+        const rotorCoreGroup = MotorParts.createRotorCore();
+        rotorGroup.add(rotorCoreGroup);
+        assemblyManager.registerPart('rotorCore', '转子铁芯与转轴', rotorCoreGroup, true);
+
+        // 3.2 鼠笼导电框架 (端环 + 16导条)
+        const { cageGroup, barMeshes, BAR_COUNT, BAR_RADIUS, BAR_HEIGHT } = MotorParts.createSquirrelCage();
+        rotorGroup.add(cageGroup);
+        assemblyManager.registerPart('squirrelCage', '鼠笼导电框架', cageGroup, true);
+
+        // 3.3 导条感应电流微粒系统
+        const { currentParticles, particleBaseOffsets, PARTICLES_PER_BAR } = MotorParts.createCurrentParticles({
+            barCount: BAR_COUNT
+        });
+        rotorGroup.add(currentParticles);
+        assemblyManager.registerPart('inducedCurrent', '导条感应电流', currentParticles, true);
+
+        // 3.4 切向安培推力矢量组
+        const { forceGroup, forceArrows } = MotorParts.createAmpereForceArrows({
+            barCount: BAR_COUNT,
+            barRadius: BAR_RADIUS
+        });
+        rotorGroup.add(forceGroup);
+        assemblyManager.registerPart('ampereForce', '切向安培力矢量', forceGroup, true);
+
+        // 4. 顶部同轴双针转差罗盘
+        const { dialGroup, redNeedleGroup, yellowNeedleGroup } = MotorParts.createSlipDial();
+        scene.add(dialGroup);
+        assemblyManager.registerPart('slipDial', '顶部转差罗盘', dialGroup, true);
+
+        // --- 5. 交互控制系统 (面板折叠、预设场景、独立部件开关与运行控制) ---
+        
+        // 5.1 面板折叠与底部开关
+        const assemblyPanel = document.getElementById('assembly-panel');
+        const btnTogglePanel = document.getElementById('btn-toggle-panel');
+        const btnAssemblyToggle = document.getElementById('btn-assembly-toggle');
+        const panelHeaderToggle = document.getElementById('panel-header-toggle');
+
+        function toggleAssemblyPanel() {
+            assemblyPanel.classList.toggle('collapsed');
+            const isCollapsed = assemblyPanel.classList.contains('collapsed');
+            btnTogglePanel.innerText = isCollapsed ? '展开 ▼' : '折叠 ▲';
+        }
+        btnTogglePanel.addEventListener('click', (e) => { e.stopPropagation(); toggleAssemblyPanel(); });
+        panelHeaderToggle.addEventListener('click', toggleAssemblyPanel);
+        btnAssemblyToggle.addEventListener('click', toggleAssemblyPanel);
+
+        // 5.2 渲染独立零部件开关列表
+        const partsContainer = document.getElementById('parts-list-container');
+        const presetBadge = document.getElementById('current-preset-badge');
+        const presetBtns = document.querySelectorAll('.preset-btn');
+
+        function renderPartsList() {
+            partsContainer.innerHTML = '';
+            assemblyManager.getAllParts().forEach(part => {
+                const item = document.createElement('div');
+                item.className = 'part-item';
+                item.innerHTML = `
+                    <div class="part-info" title="${part.description}">
+                        <span>${part.icon}</span>
+                        <span>${part.name}</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="toggle-${part.id}" ${part.visible ? 'checked' : ''}>
+                        <span class="slider"></span>
+                    </label>
+                `;
+                const checkbox = item.querySelector('input');
+                checkbox.addEventListener('change', (e) => {
+                    assemblyManager.setVisible(part.id, e.target.checked);
+                });
+                partsContainer.appendChild(item);
+            });
+        }
+        renderPartsList();
+
+        // 5.3 预设场景按钮事件绑定
+        presetBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const presetKey = btn.getAttribute('data-preset');
+                assemblyManager.applyPreset(presetKey);
+            });
+        });
+
+        // 5.4 监听装配状态变更，同步更新 UI
+        assemblyManager.onChange(state => {
+            // 更新预设按钮状态
+            presetBtns.forEach(btn => {
+                const presetKey = btn.getAttribute('data-preset');
+                if (presetKey === state.preset) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+
+            // 更新 badge 文本
+            if (state.preset === 'custom') {
+                presetBadge.innerText = '自定义装配';
+                presetBadge.style.background = '#fef3c7';
+                presetBadge.style.color = '#b45309';
+            } else if (PRESET_MODES[state.preset]) {
+                presetBadge.innerText = PRESET_MODES[state.preset].name;
+                presetBadge.style.background = '#e0f2fe';
+                presetBadge.style.color = '#0369a1';
+            }
+
+            // 同步各开关状态
+            state.parts.forEach(p => {
+                const cb = document.getElementById(`toggle-${p.id}`);
+                if (cb && cb.checked !== p.visible) {
+                    cb.checked = p.visible;
+                }
+            });
+        });
+
+        // 5.5 暂停动画与慢动作切换
+        const pauseBtn = document.getElementById('btn-pause-toggle');
+        pauseBtn.addEventListener('click', () => {
+            physics.isPaused = !physics.isPaused;
+            if (physics.isPaused) {
+                pauseBtn.classList.add('active');
+                pauseBtn.innerHTML = '<span>▶️ 恢复播放 (继续动态运转)</span>';
+            } else {
+                pauseBtn.classList.remove('active');
+                pauseBtn.innerHTML = '<span>⏸️ 暂停动画 (定格观察瞬时物理矢量)</span>';
+            }
+        });
+
+        const speedBtn = document.getElementById('btn-speed-toggle');
+        speedBtn.addEventListener('click', () => {
+            if (physics.timeScale === 1.0) {
+                physics.timeScale = 0.2;
+                speedBtn.classList.add('active');
+                speedBtn.innerHTML = '<span>⏱️ 正在 0.2x 慢放中 (点击恢复 1.0x 正常速度)</span>';
+            } else {
+                physics.timeScale = 1.0;
+                speedBtn.classList.remove('active');
+                speedBtn.innerHTML = '<span>⏱️ 切换 0.2x 慢放观察 (细看磁力线切割)</span>';
+            }
+        });
+
+        // 5.6 变频驱动与负载控制 (VFD 调频、零频软启、负载阻力矩调节与转差补偿)
+        const vfdSlider = document.getElementById('vfd-freq-slider');
+        const vfdFreqDisplay = document.getElementById('vfd-freq-display');
+        const vfdPills = document.querySelectorAll('.vfd-pill');
+        const btnSoftStart = document.getElementById('btn-vfd-soft-start');
+        const btnSoftStop = document.getElementById('btn-vfd-soft-stop');
+        
+        const loadSlider = document.getElementById('vfd-load-slider');
+        const loadDisplay = document.getElementById('vfd-load-display');
+        const loadPills = document.querySelectorAll('.vfd-load-pill');
+        const btnSlipComp = document.getElementById('btn-toggle-slip-comp');
+
+        function setVFDFrequency(freq) {
+            freq = Number(freq);
+            physics.targetFrequency = freq;
+            vfd.setTargetFrequency(freq);
+
+            vfdPills.forEach(p => {
+                if (Number(p.getAttribute('data-freq')) === freq) {
+                    p.classList.add('active');
+                } else {
+                    p.classList.remove('active');
+                }
+            });
+        }
+        window.setVFDFrequency = setVFDFrequency;
+
+        if (btnSoftStart) {
+            btnSoftStart.addEventListener('click', () => {
+                // 如果当前频率大于 5Hz，将其降至 0Hz 体验完整的零频平滑加速全过程
+                if (vfd.getCurrentFrequency() > 5.0) {
+                    vfd.currentFrequency = 0.0;
+                    physics.rotorRpm = 0.0;
+                }
+                vfd.start(50.0);
+                physics.targetFrequency = 50.0;
+                vfdPills.forEach(p => {
+                    if (Number(p.getAttribute('data-freq')) === 50) p.classList.add('active');
+                    else p.classList.remove('active');
+                });
+            });
+        }
+
+        if (btnSoftStop) {
+            btnSoftStop.addEventListener('click', () => {
+                vfd.stop();
+                physics.targetFrequency = 0.0;
+                vfdPills.forEach(p => p.classList.remove('active'));
+            });
+        }
+
+        function setMotorLoadTorque(torque) {
+            torque = Number(torque);
+            physics.loadTorque = torque;
+            if (loadDisplay) loadDisplay.innerText = `${torque.toFixed(1)} N·m`;
+            if (loadSlider && document.activeElement !== loadSlider) {
+                loadSlider.value = Math.round(torque);
+            }
+            loadPills.forEach(p => {
+                if (Number(p.getAttribute('data-torque')) === Math.round(torque)) {
+                    p.classList.add('active');
+                } else {
+                    p.classList.remove('active');
+                }
+            });
+        }
+        window.setMotorLoadTorque = setMotorLoadTorque;
+
+        if (loadSlider) {
+            loadSlider.addEventListener('input', (e) => {
+                setMotorLoadTorque(e.target.value);
+            });
+        }
+
+        loadPills.forEach(p => {
+            p.addEventListener('click', () => {
+                setMotorLoadTorque(p.getAttribute('data-torque'));
+            });
+        });
+
+        if (btnSlipComp) {
+            btnSlipComp.addEventListener('click', () => {
+                const nextState = !vfd.isSlipCompensationEnabled();
+                vfd.setSlipCompensation(nextState);
+                if (nextState) {
+                    btnSlipComp.classList.add('active');
+                    btnSlipComp.innerText = '✅ 已开启 (抗扰补偿)';
+                } else {
+                    btnSlipComp.classList.remove('active');
+                    btnSlipComp.innerText = '未开启 (转速易跌落)';
+                }
+            });
+        }
+
+        vfd.onUpdate(st => {
+            physics.currentFrequency = st.frequency;
+            physics.activeFrequency = st.activeFrequency;
+            physics.deltaFreq = st.deltaFreq;
+            if (vfdFreqDisplay) {
+                if (st.deltaFreq > 0.1) {
+                    vfdFreqDisplay.innerText = `${st.activeFrequency.toFixed(1)} Hz (+${st.deltaFreq.toFixed(1)})`;
+                } else {
+                    vfdFreqDisplay.innerText = `${st.frequency.toFixed(1)} Hz`;
+                }
+            }
+            if (vfdSlider && document.activeElement !== vfdSlider) {
+                vfdSlider.value = Math.round(st.frequency);
+            }
+        });
+
+        if (vfdSlider) {
+            vfdSlider.addEventListener('input', (e) => {
+                setVFDFrequency(e.target.value);
+            });
+        }
+
+        vfdPills.forEach(p => {
+            p.addEventListener('click', () => {
+                setVFDFrequency(p.getAttribute('data-freq'));
+            });
+        });
+
+        // 5.7 示波器面板折叠与底部快捷开关
+        const scopePanel = document.getElementById('oscilloscope-panel');
+        const btnToggleScope = document.getElementById('btn-toggle-scope');
+        const btnOscilloscopeToggle = document.getElementById('btn-oscilloscope-toggle');
+        const scopeHeaderToggle = document.getElementById('scope-header-toggle');
+
+        function toggleOscilloscopePanel() {
+            scopePanel.classList.toggle('collapsed');
+            const isCollapsed = scopePanel.classList.contains('collapsed');
+            btnToggleScope.innerText = isCollapsed ? '展开 ▼' : '折叠 ▲';
+            if (btnOscilloscopeToggle) {
+                if (isCollapsed) {
+                    btnOscilloscopeToggle.classList.add('active');
+                } else {
+                    btnOscilloscopeToggle.classList.remove('active');
+                }
+            }
+        }
+        if (btnToggleScope) btnToggleScope.addEventListener('click', (e) => { e.stopPropagation(); toggleOscilloscopePanel(); });
+        if (scopeHeaderToggle) scopeHeaderToggle.addEventListener('click', toggleOscilloscopePanel);
+        if (btnOscilloscopeToggle) btnOscilloscopeToggle.addEventListener('click', toggleOscilloscopePanel);
+
+        // 示波器分轨与模式切换胶囊
+        const scopeTabs = document.querySelectorAll('.scope-tab');
+        const scopeBadges = document.querySelectorAll('.scope-badge');
+        const scopeFooterInfo = document.getElementById('scope-footer-info');
+        const scopeFooterTime = document.getElementById('scope-footer-time');
+
+        scopeTabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                const mode = tab.getAttribute('data-mode');
+                scopeTabs.forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                oscilloscope.setMode(mode);
+
+                // 更新底部提示
+                if (scopeFooterInfo) {
+                    if (mode === 'split') scopeFooterInfo.innerText = '上下分轨隔离 · 0位基准参考';
+                    else if (mode === 'speed') scopeFooterInfo.innerText = '独占高分辨率 · 转速比对';
+                    else if (mode === 'torque') scopeFooterInfo.innerText = '独占高分辨率 · 电磁转矩';
+                    else if (mode === 'slip') scopeFooterInfo.innerText = '独占高分辨率 · 转差动态';
+                    else if (mode === 'kloss') scopeFooterInfo.innerText = 'Kloss 机械特性曲线 · 实时工作点';
+                }
+                if (scopeFooterTime) {
+                    if (mode === 'kloss') scopeFooterTime.innerText = 'Tmax=62.5N·m / sk=0.27';
+                    else scopeFooterTime.innerText = '~8秒时间窗';
+                }
+
+                // 同步徽章禁用样式
+                scopeBadges.forEach(b => {
+                    const ch = b.getAttribute('data-ch');
+                    if (oscilloscope.channels[ch]) {
+                        if (oscilloscope.channels[ch].enabled) {
+                            b.classList.remove('disabled');
+                        } else {
+                            b.classList.add('disabled');
+                        }
+                    }
+                });
+            });
+        });
+
+        scopeBadges.forEach(b => {
+            b.addEventListener('click', () => {
+                const ch = b.getAttribute('data-ch');
+                oscilloscope.toggleChannel(ch);
+                if (oscilloscope.channels[ch].enabled) {
+                    b.classList.remove('disabled');
+                } else {
+                    b.classList.add('disabled');
+                }
+            });
+        });
+
+        // 5.7 爆炸分解视图控制 (借鉴 human-atlas 空间分层展开)
+        const explodeBtn = document.getElementById('btn-explode-toggle');
+        let currentExplodedProgress = 0.0;
+        let targetExplodedProgress = 0.0;
+
+        explodeBtn.addEventListener('click', () => {
+            if (targetExplodedProgress === 0.0) {
+                targetExplodedProgress = 1.0;
+                explodeBtn.classList.add('active');
+                explodeBtn.innerHTML = '<span>🔙 恢复装配总成 (收拢各部件)</span>';
+            } else {
+                targetExplodedProgress = 0.0;
+                explodeBtn.classList.remove('active');
+                explodeBtn.innerHTML = '<span>💥 爆炸分解视图 (展开内部)</span>';
+            }
+        });
+
+        // 5.8 3D 零件点击检视 (借鉴 human-atlas Inspector)
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const inspectorCard = document.getElementById('inspector-card');
+        const inspectorTitle = document.getElementById('inspector-title');
+        const inspectorDesc = document.getElementById('inspector-desc');
+        const inspectorRole = document.getElementById('inspector-role');
+        const inspectorClose = document.getElementById('inspector-close');
+
+        if (inspectorClose) {
+            inspectorClose.addEventListener('click', () => {
+                inspectorCard.classList.add('hidden');
+            });
+        }
+
+        const PART_INFO_MAP = {
+            stator: {
+                title: '🏛️ 定子机座与铁芯',
+                role: '三相电生磁源头 (产生同步旋转磁场)',
+                desc: '外壳为耐用铸铁机壳，内圆为 24 槽高导磁冷轧硅钢冲片，安放三相对称紫铜端绕组。'
+            },
+            magneticField: {
+                title: '🧲 气隙旋转磁场矢量束',
+                role: '机电能量转换的核心电磁媒介',
+                desc: '以同步转速 ns = 60f/p 在定转子间隙逆时针旋转，穿透气隙并以相对速度切割导条。'
+            },
+            squirrelCage: {
+                title: '⚡ 鼠笼导电框架与短路环',
+                role: '被动感生短路电流并承受安培切向驱动力',
+                desc: '16 根低阻紫铜导条两端与黄铜端环牢固焊接，形成闭合自感应短路回路。'
+            },
+            rotorCore: {
+                title: '⚙️ 叠片硅钢转子铁芯与 45# 精轴',
+                role: '闭合主磁路并向外输出机械转矩',
+                desc: '涂漆绝缘硅钢冲片极大压低涡流热耗，不锈钢中心轴输出纯机械扭矩带动负载。'
+            },
+            slipDial: {
+                title: '🧭 顶部同轴双针转差罗盘',
+                role: '微观测量旋转磁场与转子的相对角速度差',
+                desc: '红色指针指示磁场同步角位移，黄色指针指示转子机械位移，两者速度差直接决定转差率与感应电流。'
+            }
+        };
+
+        window.addEventListener('click', (event) => {
+            if (event.target.closest('#hud-panel') || event.target.closest('#assembly-panel') || 
+                event.target.closest('#bottom-bar') || event.target.closest('#inspector-card')) {
+                return;
+            }
+
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects([statorGroup, dialGroup, cageGroup, rotorCoreGroup], true);
+
+            if (intersects.length > 0) {
+                let curr = intersects[0].object;
+                let partKey = null;
+                while (curr && curr !== scene) {
+                    if (curr === statorGroup) { partKey = 'stator'; break; }
+                    if (curr === dialGroup) { partKey = 'slipDial'; break; }
+                    if (curr === cageGroup) { partKey = 'squirrelCage'; break; }
+                    if (curr === rotorCoreGroup) { partKey = 'rotorCore'; break; }
+                    curr = curr.parent;
+                }
+
+                if (partKey && PART_INFO_MAP[partKey]) {
+                    const info = PART_INFO_MAP[partKey];
+                    inspectorTitle.innerText = info.title;
+                    inspectorRole.innerText = info.role;
+                    inspectorDesc.innerText = info.desc;
+                    inspectorCard.classList.remove('hidden');
+                }
+            }
+        });
+
+        // --- 6. 核心仿真与动画循环 ---
+        const clock = new THREE.Clock();
+        let statorAngle = 0;
+        let rotorAngle = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // 无论暂停与否，均平滑插值爆炸分解视图偏移量
+            if (Math.abs(currentExplodedProgress - targetExplodedProgress) > 0.001) {
+                currentExplodedProgress += (targetExplodedProgress - currentExplodedProgress) * 0.08;
+                const offsets = MotorPhysics.calculateExplodedOffsets(currentExplodedProgress);
+
+                statorGroup.position.set(offsets.stator[0], offsets.stator[1], offsets.stator[2]);
+                dialGroup.position.set(offsets.slipDial[0], offsets.slipDial[1], offsets.slipDial[2]);
+                fieldGroup.position.set(offsets.magneticField[0], offsets.magneticField[1], offsets.magneticField[2]);
+
+                // 鼠笼、感应电流微粒与安培力均严格沿 Y 轴同轴偏移，彻底消除 X/Z 偏心导致旋转摆动
+                cageGroup.position.set(0, offsets.squirrelCage[1], 0);
+                currentParticles.position.set(0, offsets.inducedCurrent[1], 0);
+                forceGroup.position.set(0, offsets.ampereForce[1], 0);
+            }
+
+            // 暂停模式下依然保持视角 OrbitControls 自由旋转缩放
+            if (physics.isPaused) {
+                controls.update();
+                renderer.render(scene, camera);
+                return;
+            }
+
+            const rawDt = Math.min(clock.getDelta(), 0.05);
+            const dt = rawDt * physics.timeScale;
+
+            // 0. 变频器独立控制器模块步进 (VFD Controller: 斜坡加减速 + V/f 压频控制 + 转差补偿)
+            vfd.updateLoadTorque(physics.torque || 18.0);
+            const vfdState = vfd.step(dt);
+            physics.currentFrequency = vfdState.frequency;
+            physics.activeFrequency = vfdState.activeFrequency;
+            physics.deltaFreq = vfdState.deltaFreq;
+            physics.vfdVoltage = vfdState.voltage;
+
+            // 定子旋转磁场严格跟随实时变频综合输出频率 f_active
+            physics.syncRpm = vfdState.activeSyncRpm;
+            physics.baseOmegaS = MotorPhysics.calculateVFDVisualOmega(physics.activeFrequency, 1.6, 50.0);
+
+            // 1. 真实机电动力学积分: J * dω/dt = Te(s) - TL
+            const currentLoadTL = physics.loadTorque !== undefined ? physics.loadTorque : 18.0;
+            const dynState = MotorPhysics.stepMotorElectromechanicalDynamics(
+                { frequency: physics.activeFrequency, rotorRpm: physics.rotorRpm },
+                dt,
+                currentLoadTL
+            );
+            physics.state = dynState;
+            physics.rotorRpm = dynState.rotorRpm;
+            physics.slip = dynState.slip;
+            physics.torque = dynState.torque;
+
+            // 实时更新物理 HUD 仪表盘
+            updatePhysicsHUD(dynState);
+
+            // 实时机电波形示波器采样与渲染 (高精度 60FPS)
+            oscilloscope.addSample({
+                syncRpm: dynState.syncRpm,
+                rotorRpm: dynState.rotorRpm,
+                torque: dynState.torque,
+                slip: dynState.slip * 100 // 百分比
+            });
+            oscilloscope.render();
+
+            // 动态呈现电机运行工况 (极限颠覆失步 / 变频零频软起 / 负载转差补偿 / 斜坡暂态 vs 稳态)
+            const explanationEl = document.getElementById('status-explanation');
+            if (explanationEl) {
+                const motorBaseState = typeof MotorPhysics.calculateMotorOperatingState === 'function' ?
+                    MotorPhysics.calculateMotorOperatingState({ frequency: physics.activeFrequency }) : {};
+                const actualTmax = motorBaseState.T_max || 62.5;
+                const actualSk = motorBaseState.criticalSlip || 0.268;
+                const stability = MotorPhysics.checkMotorStability(dynState.slip, actualSk);
+                const thermalLosses = MotorPhysics.calculateRotorThermalLosses({
+                    slip: dynState.slip,
+                    torque: dynState.torque,
+                    syncRpm: dynState.syncRpm
+                });
+
+                if (dynState.slip > actualSk || stability.zone === 'unstable_pullout' || (currentLoadTL > actualTmax && dynState.rotorRpm < 1000)) {
+                    explanationEl.innerHTML = `
+                        💥 <b style="color: #dc2626;">越过临界转差，发生极限颠覆失步 (Pull-Out Stall)：</b><br>
+                        🔴 机械负载阻力 (${currentLoadTL.toFixed(1)} N·m) 突破电机极限颠覆转矩 Tmax (${actualTmax.toFixed(1)} N·m)！<br>
+                        🟡 转差率 s = ${(dynState.slip * 100).toFixed(1)}% 冲破临界值 sk (${(actualSk * 100).toFixed(1)}%)，进入负阻尼失稳区 (转差越大转矩反而越小)；<br>
+                        ⚠️ 转子剧烈减速堵转，<b>转子铜损达 ${Math.round(thermalLosses.copperLossW)} W (${(thermalLosses.copperLossFraction * 100).toFixed(0)}% 电磁功率全化为热)</b>，无保护导条将在数秒内烧毁！
+                    `;
+                } else if (vfdState.currentFrequency < 8.0 && vfdState.state === 'accelerating') {
+                    explanationEl.innerHTML = `
+                        ⚡ <b style="color: #059669;">变频零频平滑软启动 (Soft Start)：</b><br>
+                        🔴 从 0Hz 低频起步，施加 <b>${vfdState.voltage.toFixed(0)}V 转矩提升 (Torque Boost)</b> 克服相阻压降，恒定主磁通；<br>
+                        🟡 低频下转差频率小、转子功率因数接近 1.0，以额定电流输出充沛起动力矩；<br>
+                        👉 彻底消除直接合闸 5~7 倍启动冲击电流与轴系机械顿挫！
+                    `;
+                } else if (vfdState.state === 'accelerating') {
+                    explanationEl.innerHTML = `
+                        ⚡ <b style="color: #ea580c;">变频加速斜坡中 (Acc Ramp)：</b><br>
+                        🔴 供电频率平滑升至 ${vfdState.frequency.toFixed(1)} Hz (目标 ${vfdState.targetFrequency.toFixed(0)} Hz，相电压 ${vfdState.voltage.toFixed(0)}V)。<br>
+                        🟡 磁场先行加速，电磁转矩 (${dynState.torque} N·m) 稳步驱动轴系提速。<br>
+                        👉 严控升速斜率，避免冲击电网与机械轴系。
+                    `;
+                } else if (vfdState.state === 'decelerating') {
+                    explanationEl.innerHTML = `
+                        📉 <b style="color: #2563eb;">变频受控平滑停机/减速 (Dec Ramp)：</b><br>
+                        🔴 供电频率以安全斜率平稳降至 ${vfdState.frequency.toFixed(1)} Hz (相电压 ${vfdState.voltage.toFixed(0)}V)。<br>
+                        🟡 转子平稳跟随减速，受控抑制动能回馈。<br>
+                        👉 斜坡积分防止直流母线过压炸机，停车平稳无顿挫。
+                    `;
+                } else if (vfdState.slipCompEnabled && vfdState.deltaFreq > 0.1) {
+                    const isRecovering = Math.abs(dynState.torque - currentLoadTL) > 0.6;
+                    explanationEl.innerHTML = `
+                        🔄 <b style="color: #7c3aed;">转差频率自动补偿已生效 (Slip Compensation)：</b><br>
+                        🔴 实时负载力矩 ${currentLoadTL.toFixed(1)} N·m，变频器一阶滤波前馈注入 <b>Δf = +${vfdState.deltaFreq.toFixed(1)} Hz</b>；<br>
+                        🟡 供电频率平滑提升至 ${vfdState.activeFrequency.toFixed(1)} Hz (同步磁场: ${vfdState.activeSyncRpm} RPM)；<br>
+                        👉 ${isRecovering ? '⚡ 正在动态反弹回升中 (典型耗时 0.4s~0.8s)...' : '已完全消除静差，转子机械转速恢复至 <b>' + Math.round(dynState.rotorRpm) + ' RPM</b>！'}
+                    `;
+                } else if (!vfdState.slipCompEnabled && currentLoadTL > 20.0 && (1450 - dynState.rotorRpm) > 10) {
+                    explanationEl.innerHTML = `
+                        ⚠️ <b style="color: #d97706;">突加重载运行 (未开启转差补偿)：</b><br>
+                        🔴 机械负载阻力达 ${currentLoadTL.toFixed(1)} N·m，转子因负载阻力转差率增大；<br>
+                        🟡 转子转速跌落至 <b>${Math.round(dynState.rotorRpm)} RPM</b> (跌落静差: -${Math.round(1450 - dynState.rotorRpm)} RPM)；<br>
+                        👉 点击上方【转差补偿】开关，变频器将自动提频消除静差。
+                    `;
+                } else if (dynState.isTransient) {
+                    explanationEl.innerHTML = `
+                        ⏳ <b style="color: #0d9488;">负载与转矩平衡收敛中：</b><br>
+                        🔴 磁场同步在 ${dynState.syncRpm} RPM，转子机械速度: ${Math.round(dynState.rotorRpm)} RPM。<br>
+                        🟡 转差率 (${dynState.slipPercent}) 趋向平衡点，电磁转矩收敛至阻力矩。
+                    `;
+                } else {
+                    explanationEl.innerHTML = `
+                        <b>稳态运行平衡点 (${vfdState.activeFrequency.toFixed(1)} Hz / 负载 ${currentLoadTL.toFixed(1)} N·m)：</b><br>
+                        🔴 定子旋转磁场严格同步在 ${dynState.syncRpm} RPM。<br>
+                        🟡 鼠笼转子电磁力与负载力矩平衡在 ${Math.round(dynState.rotorRpm)} RPM。<br>
+                        👉 稳定转差率 ${dynState.slipPercent}，系统处于高效率稳态。
+                    `;
+                }
+            }
+
+            // 1. 定子磁场以严格的同步速度 ω_s 逆时针旋转 (1500 RPM)
+            const omegaS = physics.baseOmegaS;
+            statorAngle += omegaS * dt;
+            fieldGroup.rotation.y = statorAngle;
+            redNeedleGroup.rotation.y = statorAngle;
+
+            // 2. 鼠笼转子以落后转差的速度 ω 逆时针旋转
+            const omegaRotor = omegaS * (1.0 - physics.slip);
+            rotorAngle += omegaRotor * dt;
+            rotorGroup.rotation.y = rotorAngle;
+            yellowNeedleGroup.rotation.y = rotorAngle;
+
+            // 3. 更新导条内部感应电流微粒位置 (若感应电流处于显示状态)
+            if (assemblyManager.isVisible('inducedCurrent')) {
+                const posAttr = currentParticles.geometry.attributes.position;
+                const relativeAngle = statorAngle - rotorAngle;
+
+                for (let b = 0; b < BAR_COUNT; b++) {
+                    const angle = (b / BAR_COUNT) * Math.PI * 2;
+                    const cosA = Math.cos(angle) * BAR_RADIUS;
+                    const sinA = Math.sin(angle) * BAR_RADIUS;
+
+                    // 相对磁场相角决定电流流向与切割极性
+                    const barRelativePhase = angle - relativeAngle;
+
+                    for (let p = 0; p < PARTICLES_PER_BAR; p++) {
+                        const idx = (b * PARTICLES_PER_BAR + p);
+                        const item = particleBaseOffsets[idx];
+
+                        // 调用严谨物理计算：按切割极性与磁密余弦平滑积分，严格响应 dt (timeScale) 与暂停
+                        const flowRes = MotorPhysics.calculateParticleFlowProgress({
+                            currentProgress: item.progress,
+                            relativePhase: barRelativePhase,
+                            current: physics.state.current,
+                            dt: rawDt,
+                            timeScale: physics.timeScale,
+                            isPaused: physics.isPaused,
+                            baseSpeed: 0.53
+                        });
+
+                        item.progress = flowRes.nextProgress;
+                        const y = (item.progress - 0.5) * BAR_HEIGHT;
+                        posAttr.setXYZ(idx, cosA, y, sinA);
+                    }
+                }
+                posAttr.needsUpdate = true;
+            }
+
+            // 4. 更新切向安培力绿色箭头 (若安培力处于显示状态)
+            if (assemblyManager.isVisible('ampereForce')) {
+                const northWorld = new THREE.Vector3();
+                northMarker.getWorldPosition(northWorld);
+                const fieldAxisWorld = [northWorld.x, northWorld.z];
+                const torqueScale = Math.sqrt(Math.max(0.1, physics.state.torque / 18.7));
+
+                forceArrows.forEach(fa => {
+                    const arrowWorld = new THREE.Vector3();
+                    fa.arrow.getWorldPosition(arrowWorld);
+                    const barPosWorld = [arrowWorld.x, arrowWorld.z];
+
+                    const display = MotorPhysics.calculateBeamCrossSectionCutting(barPosWorld, fieldAxisWorld, 0.88, 0.95);
+                    fa.arrow.visible = display.visible;
+                    if (display.visible) {
+                        fa.arrow.setLength(Math.max(0.18, display.length * torqueScale), 0.28, 0.16);
+                    }
+                });
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
