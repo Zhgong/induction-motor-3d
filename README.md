@@ -2,7 +2,7 @@
 
 [![CI & Deploy](https://github.com/Zhgong/induction-motor-3d/actions/workflows/deploy.yml/badge.svg)](https://github.com/Zhgong/induction-motor-3d/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-57%20Passed-brightgreen.svg)](#)
+[![Tests](https://img.shields.io/badge/Tests-61%20Passed-brightgreen.svg)](#)
 
 这是一个基于 **Three.js** 与真实机电动力学微分方程构建的交互式 3D 鼠笼式感应电机（Induction Motor）物理仿真教学与工程实验平台。
 
@@ -40,13 +40,17 @@
    - 支持沿唯一轴线空间同轴展开的 3D 爆炸分解视图；
    - 支持定子、鼠笼、转轴、端盖、磁场、电流粒子等零部件的自由独立显隐。
 
+7. **移动端与平板响应式深度适配**：
+   - 移动端自动转为抽屉式收拢，3D 电机舞台视口占用率提升至 80% 以上；
+   - 示波器与操作按钮流式缩放，杜绝文字挤压与重叠。
+
 ---
 
 ## 🛠️ 本地运行与自动化测试
 
 本项目为纯前端静态 Web 应用，无需配置复杂环境。
 
-### 1. 运行 57 项物理单元测试
+### 1. 运行 61 项物理与响应式单元测试
 ```bash
 npm test
 # 或直接运行
