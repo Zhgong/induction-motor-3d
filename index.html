@@ -50,6 +50,23 @@
             color: #2563eb;
             display: inline-flex;
         }
+        .app-version-badge {
+            display: inline-flex;
+            align-items: center;
+            font-size: 11px;
+            font-weight: 700;
+            font-family: "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+            color: #0284c7;
+            background: rgba(224, 242, 254, 0.88);
+            border: 1px solid rgba(56, 189, 248, 0.55);
+            padding: 1px 7px;
+            border-radius: 999px;
+            letter-spacing: 0.2px;
+            vertical-align: middle;
+            line-height: 1.4;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+            pointer-events: auto;
+        }
         .subtitle {
             font-size: 13px;
             color: #64748b;
@@ -726,7 +743,7 @@
            📱 移动端 (< 768px) & 平板端 (768px~1024px) 深度响应式重构
            ========================================================================== */
 
-        /* 平板端 (768px ~ 1024px) */
+        /* 平板端通用基础 (768px ~ 1024px) */
         @media (max-width: 1024px) {
             header {
                 top: 16px;
@@ -775,6 +792,50 @@
             }
         }
 
+        /* 竖屏平板 (如 iPad Mini 768x1024 / iPad Air 820x1180): 竖向窄屏下启用紧凑折叠与底部抽屉模式，杜绝双侧面板挤爆 3D 舞台 */
+        @media (max-width: 834px) and (orientation: portrait) {
+            #hud-panel {
+                top: 48px;
+                left: 14px;
+                right: 14px;
+                width: auto;
+                max-height: 50vh;
+                padding: 10px 14px;
+                border-radius: 12px;
+            }
+            #hud-mobile-toggle {
+                display: flex !important;
+            }
+            #hud-panel.mobile-collapsed {
+                max-height: 40px;
+                overflow: hidden;
+                padding: 8px 14px;
+            }
+            #assembly-panel {
+                top: auto;
+                bottom: calc(65px + env(safe-area-inset-bottom, 0px));
+                left: 14px;
+                right: 14px;
+                width: auto;
+                max-height: 60vh;
+                z-index: 25;
+            }
+            #assembly-panel.collapsed {
+                display: none;
+            }
+            #oscilloscope-panel {
+                top: auto;
+                bottom: calc(65px + env(safe-area-inset-bottom, 0px));
+                left: 14px;
+                right: 14px;
+                width: auto;
+                z-index: 25;
+            }
+            #oscilloscope-panel.collapsed {
+                display: none;
+            }
+        }
+
         /* 手机移动端 (< 768px) 极致优化 */
         @media (max-width: 767px) {
             body {
@@ -786,10 +847,24 @@
                 right: 12px;
             }
             h1 {
-                font-size: 14.5px;
+                font-size: 14px;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                width: 100%;
+            }
+            .header-title-text {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+                min-width: 0;
+                flex: 1;
+            }
+            .app-version-badge {
+                font-size: 10px;
+                padding: 1px 6px;
+                border-radius: 999px;
+                flex-shrink: 0;
             }
             .subtitle {
                 display: none; /* 移动端隐藏次级标语，释放垂直空间 */
@@ -924,7 +999,11 @@
     <div id="canvas-container"></div>
 
     <header>
-        <h1><span class="icon-badge">⚡</span> 鼠笼式异步电机 (Induction Motor) 核心物理原理</h1>
+        <h1>
+            <span class="icon-badge">⚡</span>
+            <span class="header-title-text">鼠笼式异步电机核心物理原理</span>
+            <span id="app-version-display" class="app-version-badge" title="当前在线运行版本">v1.2.0</span>
+        </h1>
         <div class="subtitle">定子绕组通电产生旋转磁场 · 磁力线切割鼠笼感应电流 · 安培力驱动转子旋转</div>
     </header>
 
@@ -1008,6 +1087,10 @@
             🔴 磁场以 1500 RPM 略微超前。<br>
             🟡 鼠笼以 1450 RPM 稍慢跟随。<br>
             👉 正因存在速度差，导条持续切出电流与推力。
+            <div style="margin-top: 6px; padding-top: 4px; border-top: 1px dashed #cbd5e1; font-size: 10px; color: #94a3b8; font-family: monospace; display: flex; justify-content: space-between;">
+                <span>Induction Motor 3D</span>
+                <span>Release v1.2.0</span>
+            </div>
         </div>
     </div>
 
@@ -1142,6 +1225,10 @@
     <script src="./motor_parts.js"></script>
 
     <script>
+        // 应用发布版本元数据
+        window.APP_VERSION = '1.2.0';
+        console.log('%c⚡ Induction Motor 3D %cv1.2.0', 'background:#0284c7;color:#fff;padding:2px 6px;border-radius:3px;font-weight:bold;', 'color:#0284c7;font-weight:bold;padding-left:4px;');
+
         // --- 1. 场景与摄像机基础设置 (现代浅色科技影棚) ---
         const container = document.getElementById('canvas-container');
         const scene = new THREE.Scene();
@@ -2071,11 +2158,20 @@
             }
         }
 
+        let lastIsPortrait = window.innerHeight > window.innerWidth;
         window.addEventListener('resize', () => {
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
+
+            const currentIsPortrait = window.innerHeight > window.innerWidth;
+            const orientationChanged = currentIsPortrait !== lastIsPortrait;
+            lastIsPortrait = currentIsPortrait;
+
             applyResponsiveLayout();
+            if (orientationChanged) {
+                adjustCameraViewport(true);
+            }
         });
 
         // 初始化执行响应式适配与摄像机最佳全貌视距校准

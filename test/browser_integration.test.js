@@ -123,6 +123,7 @@ describe('🌐 真实浏览器端到端 (E2E) 与 DOM 胶水层集成测试', ()
         // 检查全局变量与 DOM 结构
         const state = await page.evaluate(() => {
             const canvas = document.querySelector('#canvas-container canvas');
+            const versionBadge = document.getElementById('app-version-display');
             return {
                 hasCanvas: !!canvas,
                 canvasWidth: canvas ? canvas.width : 0,
@@ -132,7 +133,9 @@ describe('🌐 真实浏览器端到端 (E2E) 与 DOM 胶水层集成测试', ()
                 oscilloscopeLoaded: typeof window.motorOscilloscope !== 'undefined',
                 assemblyLoaded: typeof window.assemblyManager !== 'undefined',
                 rotorRpm: window.physics ? window.physics.state.rotorRpm : null,
-                activeFrequency: window.physics ? window.physics.state.activeFrequency : null
+                activeFrequency: window.physics ? window.physics.state.activeFrequency : null,
+                versionBadgeText: versionBadge ? versionBadge.innerText.trim() : null,
+                appVersionGlobal: window.APP_VERSION || null
             };
         });
 
@@ -145,6 +148,8 @@ describe('🌐 真实浏览器端到端 (E2E) 与 DOM 胶水层集成测试', ()
         assert.equal(state.vfdLoaded, true, 'window.vfdController 必须已初始化');
         assert.equal(state.oscilloscopeLoaded, true, 'window.motorOscilloscope 必须已初始化');
         assert.equal(state.assemblyLoaded, true, 'window.assemblyManager 必须已初始化');
+        assert.equal(state.versionBadgeText, 'v1.2.0', '页面标题版本徽章应显示为 v1.2.0');
+        assert.equal(state.appVersionGlobal, '1.2.0', 'window.APP_VERSION 必须为 1.2.0');
         assert.ok(state.rotorRpm > 1000, `转子稳态转速 (${state.rotorRpm} RPM) 必须大于 1000 RPM`);
     });
 
@@ -204,5 +209,62 @@ describe('🌐 真实浏览器端到端 (E2E) 与 DOM 胶水层集成测试', ()
         assert.equal(res.closedAgain, true, '再次点击后应能重新折叠');
         assert.ok(res.cameraPos, 'window.threeCamera 必须存在');
         assert.ok(res.cameraPos.z > 15.0, `手机端相机视距 Z 应后退拉远以容纳全貌 (当前: ${res.cameraPos.z})`);
+    });
+
+    it('4. iPad Mini 平板视口与横竖屏旋转适配：验证 3D 电机全貌呈现与双向旋转无遮挡', async (t) => {
+        if (!browser) {
+            t.skip('未检测到 Chrome，跳过浏览器 E2E 测试');
+            return;
+        }
+        const page = await browser.newPage();
+        // 1. 模拟 iPad Mini 竖屏启动 (768x1024)
+        await page.setViewport({ width: 768, height: 1024, deviceScaleFactor: 2 });
+        await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' });
+        await new Promise(r => setTimeout(r, 400));
+
+        const portraitState = await page.evaluate(() => {
+            const hud = document.getElementById('hud-panel');
+            const assembly = document.getElementById('assembly-panel');
+            const scope = document.getElementById('oscilloscope-panel');
+            const cameraZ = window.threeCamera ? window.threeCamera.position.z : 0;
+            return {
+                hudCollapsed: hud.classList.contains('mobile-collapsed'),
+                assemblyCollapsed: assembly.classList.contains('collapsed'),
+                scopeCollapsed: scope.classList.contains('collapsed'),
+                cameraZ
+            };
+        });
+
+        assert.equal(portraitState.hudCollapsed, true, 'iPad Mini 竖屏启动时 HUD 必须折叠，保障 3D 舞台居中');
+        assert.equal(portraitState.assemblyCollapsed, true, 'iPad Mini 竖屏启动时装配面板必须折叠');
+        assert.equal(portraitState.scopeCollapsed, true, 'iPad Mini 竖屏启动时示波器必须折叠');
+        assert.ok(portraitState.cameraZ >= 15.0, `iPad Mini 竖屏相机视距 Z 应后退 (当前: ${portraitState.cameraZ})`);
+
+        // 2. 模拟旋转至 iPad Mini 横屏 (1024x768)
+        await page.setViewport({ width: 1024, height: 768, deviceScaleFactor: 2 });
+        await new Promise(r => setTimeout(r, 400));
+
+        const landscapeState = await page.evaluate(() => {
+            const cameraZ = window.threeCamera ? window.threeCamera.position.z : 0;
+            return {
+                cameraZ
+            };
+        });
+
+        assert.ok(landscapeState.cameraZ < portraitState.cameraZ, `横屏后相机视距 Z (${landscapeState.cameraZ}) 应比竖屏 (${portraitState.cameraZ}) 更靠近电机`);
+
+        // 3. 再次旋转回竖屏 (768x1024)
+        await page.setViewport({ width: 768, height: 1024, deviceScaleFactor: 2 });
+        await new Promise(r => setTimeout(r, 400));
+
+        const rotatedBackState = await page.evaluate(() => {
+            return {
+                cameraZ: window.threeCamera ? window.threeCamera.position.z : 0
+            };
+        });
+
+        assert.ok(rotatedBackState.cameraZ >= 15.0, `旋转回竖屏后相机视距 Z 应重新拉远至全貌位置 (当前: ${rotatedBackState.cameraZ})`);
+
+        await page.close();
     });
 });

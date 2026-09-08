@@ -1,6 +1,6 @@
 {
   "name": "induction-motor-3d",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "Interactive 3D Three.js simulation of induction motor electromagnetic physics, VFD soft start, Kloss curve and oscilloscope dynamics",
   "main": "index.html",
   "scripts": {

@@ -11,10 +11,17 @@ describe('📱 移动端与平板响应式布局 TDD 单元测试套件', () => 
         assert.equal(mobileRes.mode, 'mobile', '390px 必须判定为 mobile 模式');
         assert.equal(mobileRes.isCompact, true, '手机端 isCompact 必须为 true');
 
-        // iPad Air / iPad Mini
-        const tabletRes = MotorResponsive.classifyViewport(820, 1180);
-        assert.equal(tabletRes.mode, 'tablet', '820px 必须判定为 tablet 模式');
-        assert.equal(tabletRes.isCompact, false, '平板端 isCompact 为 false');
+        // iPad Mini / iPad Air 竖屏 (768x1024 / 820x1180): 竖向窄屏下启用紧凑专注模式，防止侧边栏挤爆 3D 舞台
+        const portraitTabletRes = MotorResponsive.classifyViewport(768, 1024);
+        assert.equal(portraitTabletRes.mode, 'tablet', '768px 必须判定为 tablet 模式');
+        assert.equal(portraitTabletRes.isCompact, true, '平板竖屏 isCompact 必须为 true');
+        assert.equal(portraitTabletRes.isPortrait, true, '平板竖屏 isPortrait 必须为 true');
+
+        // iPad Mini / iPad Air 横屏 (1024x768): 宽屏下允许展开侧边栏
+        const landscapeTabletRes = MotorResponsive.classifyViewport(1024, 768);
+        assert.equal(landscapeTabletRes.mode, 'tablet', '1024px 必须判定为 tablet 模式');
+        assert.equal(landscapeTabletRes.isCompact, false, '平板横屏 isCompact 必须为 false');
+        assert.equal(landscapeTabletRes.isPortrait, false, '平板横屏 isPortrait 必须为 false');
 
         // Desktop
         const desktopRes = MotorResponsive.classifyViewport(1440, 900);
@@ -115,12 +122,17 @@ describe('📱 移动端与平板响应式布局 TDD 单元测试套件', () => 
         assert.ok(mobilePose.position[1] > 11.0, `手机端相机 Y 轴应高于 11.0，实际为: ${mobilePose.position[1]}`);
         assert.ok(mobilePose.position[2] > 16.0, `手机端相机 Z 轴视距应后退拉远超过 16.0，实际为: ${mobilePose.position[2]}`);
 
-        // 2. 窄屏平板 (iPad Air 竖屏: 820x1180)
-        const tabletPose = MotorResponsive.getOptimalCameraPose(820, 1180);
-        assert.ok(tabletPose.scaleFactor >= 1.15, `平板端缩放倍率应 >= 1.15，实际为: ${tabletPose.scaleFactor}`);
-        assert.ok(tabletPose.position[2] > 13.5, `平板端视距应拉远超过 13.5，实际为: ${tabletPose.position[2]}`);
+        // 2. 平板竖屏 (iPad Mini: 768x1024 / iPad Air: 820x1180)
+        const tabletPortraitPose = MotorResponsive.getOptimalCameraPose(768, 1024);
+        assert.ok(tabletPortraitPose.scaleFactor >= 1.25, `iPad Mini 竖屏缩放倍率应 >= 1.25，实际为: ${tabletPortraitPose.scaleFactor}`);
+        assert.ok(tabletPortraitPose.position[2] > 14.5, `iPad Mini 竖屏视距应后退拉远超过 14.5，实际为: ${tabletPortraitPose.position[2]}`);
 
-        // 3. 桌面宽屏 (Desktop: 1440x900)
+        // 3. 平板横屏 (iPad Mini / Air 横屏: 1024x768)
+        const tabletLandscapePose = MotorResponsive.getOptimalCameraPose(1024, 768);
+        assert.ok(tabletLandscapePose.scaleFactor <= 1.10, `平板横屏缩放倍率应接近基准 <= 1.10，实际为: ${tabletLandscapePose.scaleFactor}`);
+        assert.ok(tabletLandscapePose.position[2] < 13.5, `平板横屏视距应回缩靠近 < 13.5，实际为: ${tabletLandscapePose.position[2]}`);
+
+        // 4. 桌面宽屏 (Desktop: 1440x900)
         const desktopPose = MotorResponsive.getOptimalCameraPose(1440, 900);
         assert.equal(desktopPose.scaleFactor, 1.0, '桌面端缩放倍率应为基准 1.0');
         assert.deepEqual(desktopPose.position, [0, 8.5, 12], '桌面端保持基准摄像机坐标 [0, 8.5, 12]');

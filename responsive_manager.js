@@ -11,22 +11,31 @@ class MotorResponsive {
      * @returns {{ mode: 'mobile' | 'tablet' | 'desktop', isCompact: boolean, maxPanelWidth: number }}
      */
     static classifyViewport(width = 1200, height = 800) {
-        if (width < 768) {
+        const aspect = width / height;
+        const isPortrait = aspect < 1.0;
+        const isMobile = width < 768;
+        // 竖屏平板 (如 iPad Mini 768x1024 / iPad Air 820x1180): 竖向窄屏下双侧面板并列会挤压 3D 舞台，故启用紧凑专注模式
+        const isPortraitTablet = width <= 834 && isPortrait;
+
+        if (isMobile || isPortraitTablet) {
             return {
-                mode: 'mobile',
+                mode: isMobile ? 'mobile' : 'tablet',
                 isCompact: true,
-                maxPanelWidth: Math.min(350, Math.round(width * 0.92))
+                isPortrait,
+                maxPanelWidth: Math.min(360, Math.round(width * 0.92))
             };
         } else if (width <= 1024) {
             return {
                 mode: 'tablet',
                 isCompact: false,
-                maxPanelWidth: Math.min(300, Math.round(width * 0.35))
+                isPortrait,
+                maxPanelWidth: Math.min(300, Math.round(width * 0.32))
             };
         }
         return {
             mode: 'desktop',
             isCompact: false,
+            isPortrait,
             maxPanelWidth: 350
         };
     }
@@ -112,7 +121,8 @@ class MotorResponsive {
             // 窄屏竖屏手机，依据纵横比计算视距外推系数，保证水平与垂直包围盒完全可见
             scaleFactor = aspect < 0.55 ? 1.45 : 1.36;
         } else if (vp.mode === 'tablet') {
-            scaleFactor = aspect < 0.9 ? 1.25 : 1.15;
+            // 平板模式：竖屏外推 1.28~1.32 倍，横屏保持舒适基准 1.02~1.05 倍
+            scaleFactor = vp.isPortrait ? (aspect < 0.8 ? 1.30 : 1.25) : 1.05;
         } else {
             scaleFactor = 1.0;
         }
