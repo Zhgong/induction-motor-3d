@@ -26,8 +26,11 @@ jobs:
         with:
           node-version: 20
 
-      - name: Run Electromagnetic Physics & Responsive Tests (61 Unit Tests)
-        run: node --test test/*.test.js
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Electromagnetic Physics & E2E Integration Tests
+        run: npm test
 
   deploy:
     environment:

@@ -17,5 +17,9 @@
     "electromagnetic"
   ],
   "author": "Zhgong",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "jsdom": "^27.0.1",
+    "puppeteer-core": "^25.10.0"
+  }
 }

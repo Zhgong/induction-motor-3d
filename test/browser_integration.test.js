@@ -1,0 +1,173 @@
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const puppeteer = require('puppeteer-core');
+
+describe('🌐 真实浏览器端到端 (E2E) 与 DOM 胶水层集成测试', () => {
+    let server;
+    let browser;
+    let port;
+    const errors = [];
+
+    before(async () => {
+        // 1. 启动轻量静态测试服务器
+        server = http.createServer((req, res) => {
+            let reqPath = req.url.split('?')[0];
+            if (reqPath === '/favicon.ico') {
+                res.writeHead(204);
+                res.end();
+                return;
+            }
+            if (reqPath === '/') reqPath = '/index.html';
+            const filePath = path.join(__dirname, '..', reqPath);
+
+            if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+                const ext = path.extname(filePath);
+                const mimeMap = {
+                    '.html': 'text/html; charset=utf-8',
+                    '.js': 'application/javascript; charset=utf-8',
+                    '.css': 'text/css; charset=utf-8',
+                    '.png': 'image/png'
+                };
+                res.writeHead(200, { 'Content-Type': mimeMap[ext] || 'application/octet-stream' });
+                fs.createReadStream(filePath).pipe(res);
+            } else {
+                res.writeHead(404);
+                res.end('Not found');
+            }
+        });
+
+        await new Promise(resolve => server.listen(0, '127.0.0.1', () => {
+            port = server.address().port;
+            resolve();
+        }));
+
+        // 2. 启动真实本地 Chrome 无头浏览器
+        const chromePath = process.env.CHROME_PATH || [
+            '/usr/bin/google-chrome',
+            '/usr/bin/chromium-browser',
+            '/usr/bin/chromium'
+        ].find(p => fs.existsSync(p));
+
+        if (!chromePath) {
+            console.warn('⚠️ 未找到系统 Chrome 可执行文件，跳过浏览器端集成测试');
+            return;
+        }
+
+        browser = await puppeteer.launch({
+            executablePath: chromePath,
+            headless: true,
+            args: [
+                '--no-sandbox',
+                '--disable-setuid-sandbox',
+                '--disable-dev-shm-usage',
+                '--use-gl=swiftshader',
+                '--enable-unsafe-swiftshader'
+            ]
+        });
+    });
+
+    after(async () => {
+        if (browser) await browser.close();
+        if (server) await new Promise(resolve => server.close(resolve));
+    });
+
+    it('1. 页面加载零未捕获异常：杜绝 isExploded 等全局变量未定义导致脚本中断', async (t) => {
+        if (!browser) {
+            t.skip('未检测到 Chrome，跳过浏览器 E2E 测试');
+            return;
+        }
+        const page = await browser.newPage();
+        const pageErrors = [];
+        const consoleErrors = [];
+
+        page.on('pageerror', err => {
+            pageErrors.push(err.toString());
+        });
+
+        page.on('console', msg => {
+            if (msg.type() === 'error') {
+                consoleErrors.push(msg.text());
+            }
+        });
+
+        await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' });
+        // 等待 800ms 确保脚本与 3D 动画主循环 animate() 稳定执行
+        await new Promise(r => setTimeout(r, 800));
+
+        await page.close();
+
+        assert.deepEqual(
+            pageErrors,
+            [],
+            `页面存在未捕获异常: ${pageErrors.join(', ')}`
+        );
+        assert.deepEqual(
+            consoleErrors,
+            [],
+            `控制台出现错误日志: ${consoleErrors.join(', ')}`
+        );
+    });
+
+    it('2. Three.js 场景与渲染器初始化校验：Canvas 成功挂载且 animate 主循环保持运转', async (t) => {
+        if (!browser) {
+            t.skip('未检测到 Chrome，跳过浏览器 E2E 测试');
+            return;
+        }
+        const page = await browser.newPage();
+        await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' });
+        await new Promise(r => setTimeout(r, 500));
+
+        // 检查全局变量与 DOM 结构
+        const state = await page.evaluate(() => {
+            const canvas = document.querySelector('#canvas-container canvas');
+            return {
+                hasCanvas: !!canvas,
+                canvasWidth: canvas ? canvas.width : 0,
+                canvasHeight: canvas ? canvas.height : 0,
+                physicsLoaded: typeof window.physics !== 'undefined',
+                vfdLoaded: typeof window.vfdController !== 'undefined',
+                oscilloscopeLoaded: typeof window.motorOscilloscope !== 'undefined',
+                assemblyLoaded: typeof window.assemblyManager !== 'undefined',
+                rotorRpm: window.physics ? window.physics.state.rotorRpm : null,
+                activeFrequency: window.physics ? window.physics.state.activeFrequency : null
+            };
+        });
+
+        await page.close();
+
+        assert.equal(state.hasCanvas, true, 'Three.js WebGL canvas 必须挂载到 #canvas-container');
+        assert.ok(state.canvasWidth > 0, 'Canvas 宽度应大于 0');
+        assert.ok(state.canvasHeight > 0, 'Canvas 高度应大于 0');
+        assert.equal(state.physicsLoaded, true, 'window.physics 必须已初始化');
+        assert.equal(state.vfdLoaded, true, 'window.vfdController 必须已初始化');
+        assert.equal(state.oscilloscopeLoaded, true, 'window.motorOscilloscope 必须已初始化');
+        assert.equal(state.assemblyLoaded, true, 'window.assemblyManager 必须已初始化');
+        assert.ok(state.rotorRpm > 1000, `转子稳态转速 (${state.rotorRpm} RPM) 必须大于 1000 RPM`);
+    });
+
+    it('3. 响应式布局与爆炸分解按钮互斥联动：验证 applyResponsiveLayout 动态执行无崩溃', async (t) => {
+        if (!browser) {
+            t.skip('未检测到 Chrome，跳过浏览器 E2E 测试');
+            return;
+        }
+        const page = await browser.newPage();
+        await page.setViewport({ width: 375, height: 667 }); // 模拟 iPhone 手机窄屏
+        await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' });
+        await new Promise(r => setTimeout(r, 400));
+
+        const explodeButtonText = await page.evaluate(() => {
+            const btn = document.getElementById('btn-explode-toggle');
+            return btn ? btn.innerText.trim() : '';
+        });
+
+        await page.close();
+
+        assert.ok(
+            explodeButtonText.includes('爆炸图') || explodeButtonText.includes('爆炸分解'),
+            `手机端爆炸图按钮应为精简文案，实际为: "${explodeButtonText}"`
+        );
+    });
+});

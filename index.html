@@ -2020,7 +2020,8 @@
                 speedBtn.innerHTML = `<span>${MotorResponsive.getButtonLabel('speed', { timeScale: physics.timeScale, isCompact })}</span>`;
             }
             if (explodeBtn) {
-                explodeBtn.innerHTML = `<span>${MotorResponsive.getButtonLabel('explode', { isExploded: isExploded, isCompact })}</span>`;
+                const isExploded = targetExplodedProgress > 0.5;
+                explodeBtn.innerHTML = `<span>${MotorResponsive.getButtonLabel('explode', { isExploded, isCompact })}</span>`;
             }
             if (btnAssemblyToggle) {
                 btnAssemblyToggle.innerHTML = `<span>${MotorResponsive.getButtonLabel('assembly', { isCompact })}</span>`;
