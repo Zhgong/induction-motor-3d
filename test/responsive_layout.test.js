@@ -108,4 +108,22 @@ describe('📱 移动端与平板响应式布局 TDD 单元测试套件', () => 
         assert.equal(plan2.oscilloscope, false, '再次点击应收起示波器');
     });
 
+    it('5. 手机与平板 3D 摄像机视距自适应断言：窄屏自动后退拉远以展现全貌', () => {
+        // 1. 窄屏手机 (iPhone 12 Pro: 390x844)
+        const mobilePose = MotorResponsive.getOptimalCameraPose(390, 844);
+        assert.ok(mobilePose.scaleFactor >= 1.35, `手机端缩放倍率应 >= 1.35，实际为: ${mobilePose.scaleFactor}`);
+        assert.ok(mobilePose.position[1] > 11.0, `手机端相机 Y 轴应高于 11.0，实际为: ${mobilePose.position[1]}`);
+        assert.ok(mobilePose.position[2] > 16.0, `手机端相机 Z 轴视距应后退拉远超过 16.0，实际为: ${mobilePose.position[2]}`);
+
+        // 2. 窄屏平板 (iPad Air 竖屏: 820x1180)
+        const tabletPose = MotorResponsive.getOptimalCameraPose(820, 1180);
+        assert.ok(tabletPose.scaleFactor >= 1.15, `平板端缩放倍率应 >= 1.15，实际为: ${tabletPose.scaleFactor}`);
+        assert.ok(tabletPose.position[2] > 13.5, `平板端视距应拉远超过 13.5，实际为: ${tabletPose.position[2]}`);
+
+        // 3. 桌面宽屏 (Desktop: 1440x900)
+        const desktopPose = MotorResponsive.getOptimalCameraPose(1440, 900);
+        assert.equal(desktopPose.scaleFactor, 1.0, '桌面端缩放倍率应为基准 1.0');
+        assert.deepEqual(desktopPose.position, [0, 8.5, 12], '桌面端保持基准摄像机坐标 [0, 8.5, 12]');
+    });
+
 });

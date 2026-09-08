@@ -93,6 +93,41 @@ class MotorResponsive {
             oscilloscope: targetToToggle === 'oscilloscope' ? willOpen : false
         };
     }
+
+    /**
+     * 根据视口比例与设备类型计算最佳 3D 摄像机观察姿态与缩放尺度
+     * 解决手机和平板竖屏下由于横向视口窄导致电机两侧贴边裁切的问题
+     * @param {number} width 视口宽度
+     * @param {number} height 视口高度
+     * @returns {{ position: [number, number, number], target: [number, number, number], fov: number, scaleFactor: number }}
+     */
+    static getOptimalCameraPose(width = 1200, height = 800) {
+        const vp = this.classifyViewport(width, height);
+        const aspect = width / height;
+
+        // 基础桌面视角基准 (position: [0, 8.5, 12], 视距约 14.7)
+        let scaleFactor = 1.0;
+
+        if (vp.mode === 'mobile') {
+            // 窄屏竖屏手机，依据纵横比计算视距外推系数，保证水平与垂直包围盒完全可见
+            scaleFactor = aspect < 0.55 ? 1.45 : 1.36;
+        } else if (vp.mode === 'tablet') {
+            scaleFactor = aspect < 0.9 ? 1.25 : 1.15;
+        } else {
+            scaleFactor = 1.0;
+        }
+
+        return {
+            position: [
+                0,
+                Number((8.5 * scaleFactor).toFixed(2)),
+                Number((12.0 * scaleFactor).toFixed(2))
+            ],
+            target: [0, 0, 0],
+            fov: 45,
+            scaleFactor
+        };
+    }
 }
 
 if (typeof module !== 'undefined' && module.exports) {

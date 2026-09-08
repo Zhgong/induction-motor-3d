@@ -158,16 +158,51 @@ describe('🌐 真实浏览器端到端 (E2E) 与 DOM 胶水层集成测试', ()
         await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' });
         await new Promise(r => setTimeout(r, 400));
 
-        const explodeButtonText = await page.evaluate(() => {
+        const res = await page.evaluate(() => {
             const btn = document.getElementById('btn-explode-toggle');
-            return btn ? btn.innerText.trim() : '';
+            const hud = document.getElementById('hud-panel');
+            const btnToggleHud = document.getElementById('btn-toggle-hud');
+            const initialCollapsed = hud.classList.contains('mobile-collapsed');
+            const initialHeight = hud.offsetHeight;
+
+            // 模拟点击展开 HUD
+            if (btnToggleHud) btnToggleHud.click();
+            const expanded = !hud.classList.contains('mobile-collapsed');
+            const expandedHeight = hud.offsetHeight;
+
+            // 模拟点击再次收起
+            if (btnToggleHud) btnToggleHud.click();
+            const closedAgain = hud.classList.contains('mobile-collapsed');
+
+            const cameraPos = window.threeCamera ? {
+                x: window.threeCamera.position.x,
+                y: window.threeCamera.position.y,
+                z: window.threeCamera.position.z
+            } : null;
+
+            return {
+                explodeButtonText: btn ? btn.innerText.trim() : '',
+                initialCollapsed,
+                initialHeight,
+                expanded,
+                expandedHeight,
+                closedAgain,
+                cameraPos
+            };
         });
 
         await page.close();
 
         assert.ok(
-            explodeButtonText.includes('爆炸图') || explodeButtonText.includes('爆炸分解'),
-            `手机端爆炸图按钮应为精简文案，实际为: "${explodeButtonText}"`
+            res.explodeButtonText.includes('爆炸图') || res.explodeButtonText.includes('爆炸分解'),
+            `手机端爆炸图按钮应为精简文案，实际为: "${res.explodeButtonText}"`
         );
+        assert.equal(res.initialCollapsed, true, '手机端首屏进入时 HUD 面板应默认折叠为紧凑顶栏');
+        assert.ok(res.initialHeight <= 50, `首屏折叠高度应 <= 50px，实际为: ${res.initialHeight}px`);
+        assert.equal(res.expanded, true, '点击展开按钮后 HUD 面板应成功展开');
+        assert.ok(res.expandedHeight > 200, `展开后高度应大于 200px，实际为: ${res.expandedHeight}px`);
+        assert.equal(res.closedAgain, true, '再次点击后应能重新折叠');
+        assert.ok(res.cameraPos, 'window.threeCamera 必须存在');
+        assert.ok(res.cameraPos.z > 15.0, `手机端相机视距 Z 应后退拉远以容纳全貌 (当前: ${res.cameraPos.z})`);
     });
 });

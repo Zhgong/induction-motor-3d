@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>鼠笼式异步电机核心电磁物理原理 3D 仿真 (科技浅色版)</title>
     <style>
         * {
@@ -848,7 +848,7 @@
             /* 右侧装配面板与示波器：在移动端转为底部抽屉 (Bottom Sheet) 模式 */
             #assembly-panel {
                 top: auto;
-                bottom: 64px;
+                bottom: calc(60px + env(safe-area-inset-bottom, 0px));
                 left: 10px;
                 right: 10px;
                 width: auto;
@@ -863,7 +863,7 @@
 
             #oscilloscope-panel {
                 top: auto;
-                bottom: 64px;
+                bottom: calc(60px + env(safe-area-inset-bottom, 0px));
                 left: 10px;
                 right: 10px;
                 width: auto;
@@ -879,14 +879,15 @@
                 height: 150px;
             }
 
-            /* 底部精简工具条：单行横向排布，不换行，可横向滑动 */
+            /* 底部精简工具条：单行横向排布，不换行，可横向滑动，支持 iPhone 安全区 */
             #bottom-bar {
-                bottom: 12px;
+                bottom: max(12px, env(safe-area-inset-bottom, 12px));
                 left: 0;
                 right: 0;
                 width: 100vw;
                 transform: none;
-                padding: 0 10px;
+                padding-left: max(10px, env(safe-area-inset-left, 10px));
+                padding-right: max(10px, env(safe-area-inset-right, 10px));
                 display: flex;
                 flex-wrap: nowrap;
                 justify-content: flex-start;
@@ -908,7 +909,7 @@
 
             /* 检视卡片自适应 */
             .inspector-card {
-                bottom: 68px;
+                bottom: calc(64px + env(safe-area-inset-bottom, 0px));
                 left: 10px;
                 right: 10px;
                 width: auto;
@@ -1164,6 +1165,9 @@
         controls.maxDistance = 25;
         controls.minDistance = 4;
         controls.target.set(0, 0, 0);
+
+        window.threeCamera = camera;
+        window.threeControls = controls;
 
         // --- 2. 浅色影棚专业照明系统 ---
         const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
@@ -2030,8 +2034,12 @@
                 btnOscilloscopeToggle.innerHTML = `<span>${MotorResponsive.getButtonLabel('oscilloscope', { isCompact })}</span>`;
             }
 
-            // 2. 移动端默认收起副面板，留出 3D 视野
+            // 2. 移动端默认收起 HUD 主面板与副面板，留出完整 3D 视野
             if (isCompact) {
+                if (hudPanel && !hudPanel.classList.contains('mobile-collapsed')) {
+                    hudPanel.classList.add('mobile-collapsed');
+                    if (btnToggleHud) btnToggleHud.innerText = '展开变频控制 ▼';
+                }
                 if (!assemblyPanel.classList.contains('collapsed')) {
                     assemblyPanel.classList.add('collapsed');
                     btnTogglePanel.innerText = '展开 ▼';
@@ -2046,6 +2054,21 @@
             if (oscilloscope && typeof oscilloscope.setupDPI === 'function') {
                 oscilloscope.setupDPI();
             }
+
+            // 4. 根据移动端/平板视口自适应优化 3D 摄像机视距，防止窄屏下定子/磁场边缘切边
+            adjustCameraViewport(false);
+        }
+
+        function adjustCameraViewport(forceReset = false) {
+            if (typeof MotorResponsive === 'undefined') return;
+            const pose = MotorResponsive.getOptimalCameraPose(window.innerWidth, window.innerHeight);
+            controls.maxDistance = pose.scaleFactor > 1.2 ? 35 : 25;
+
+            if (forceReset) {
+                camera.position.set(...pose.position);
+                controls.target.set(...pose.target);
+                controls.update();
+            }
         }
 
         window.addEventListener('resize', () => {
@@ -2055,8 +2078,9 @@
             applyResponsiveLayout();
         });
 
-        // 初始化执行一次响应式适配
+        // 初始化执行响应式适配与摄像机最佳全貌视距校准
         applyResponsiveLayout();
+        adjustCameraViewport(true);
 
         animate();
     </script>
